@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>幸運大轉盤</title>
+
+<style>
+
+*{
+    box-sizing:border-box;
+    font-family:"Microsoft JhengHei",sans-serif;
+}
+
+body{
+    margin:0;
+    padding:20px;
+    background:#f4f6f9;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+}
+
+h1{
+    color:#2c3e50;
+}
+
+.controls{
+    margin-bottom:20px;
+}
+
+input{
+    width:250px;
+    padding:10px;
+}
+
+button{
+    padding:10px 18px;
+    border:none;
+    border-radius:8px;
+    cursor:pointer;
+    color:white;
+    background:#3498db;
+    font-weight:bold;
+}
+
+button:hover{
+    background:#2980b9;
+}
+
+button:disabled{
+    background:#95a5a6;
+}
+
+.wheel-container{
+
+    position:relative;
+
+    width:500px;
+    height:500px;
+
+    margin-top:20px;
+
+}
+
+/* 金光 */
+
+.wheel-container::before{
+
+    content:"";
+
+    position:absolute;
+
+    top:-20px;
+    left:-20px;
+
+    width:540px;
+    height:540px;
+
+    border-radius:50%;
+
+    background:
+    conic-gradient(
+        #ffd700,
+        #fff799,
+        #ffd700,
+        #fff799,
+        #ffd700
+    );
+
+    filter:blur(12px);
+
+    animation:
+    goldRotate 4s linear infinite;
+
+    z-index:0;
+}
+
+@keyframes goldRotate{
+
+    from{
+        transform:rotate(0deg);
+    }
+
+    to{
+        transform:rotate(360deg);
+    }
+
+}
+
+/* 轉盤 */
+
+canvas{
+
+    position:absolute;
+
+    top:0;
+    left:0;
+
+    z-index:2;
+
+    border-radius:50%;
+
+    box-shadow:
+    0 10px 30px rgba(0,0,0,.25);
+
+    transition:
+    transform 5s cubic-bezier(.17,.67,.12,.99);
+
+}
+
+/* 中央圓點 */
+
+.center-dot{
+
+    position:absolute;
+
+    width:40px;
+    height:40px;
+
+    top:50%;
+    left:50%;
+
+    transform:
+    translate(-50%,-50%);
+
+    border-radius:50%;
+
+    background:white;
+
+    border:5px solid #2c3e50;
+
+    z-index:5;
+}
+
+/* 指針 */
+
+.pointer{
+
+    position:absolute;
+
+    top:-18px;
+
+    left:50%;
+
+    transform:translateX(-50%);
+
+    width:0;
+    height:0;
+
+    border-left:20px solid transparent;
+
+    border-right:20px solid transparent;
+
+    border-top:40px solid #e74c3c;
+
+    z-index:6;
+}
+
+/* 旋轉發光 */
+
+.spinning{
+
+    filter:
+    drop-shadow(0 0 20px gold)
+    drop-shadow(0 0 50px yellow);
+
+}
+
+#result{
+
+    margin-top:30px;
+
+    min-height:50px;
+
+    font-size:28px;
+
+    color:#e74c3c;
+
+    font-weight:bold;
+
+    text-align:center;
+
+}
+
+#spinBtn{
+
+    font-size:22px;
+
+    padding:15px 40px;
+
+    margin-top:35px;
+}
+
+#probability,
+#itemList{
+
+    margin-top:20px;
+
+    width:800px;
+
+    max-width:90vw;
+
+    background:white;
+
+    border-radius:10px;
+
+    padding:15px;
+
+    box-shadow:
+    0 2px 8px rgba(0,0,0,.08);
+}
+
+.item-row{
+
+    display:flex;
+
+    justify-content:space-between;
+
+    align-items:center;
+
+    margin-bottom:8px;
+}
+
+.delete-btn{
+
+    background:#e74c3c;
+}
+
+.delete-btn:hover{
+
+    background:#c0392b;
+}
+
+</style>
+</head>
+
+<body>
+
+<h1>🎉 幸運大轉盤 🎉</h1>
+
+<div class="controls">
+
+<input
+id="newItem"
+type="text"
+placeholder="輸入獎品名稱">
+
+<button onclick="addItem()">
+新增獎品
+</button>
+
+</div>
+
+<div class="wheel-container">
+
+<div class="pointer"></div>
+
+<canvas
+id="wheelCanvas"
+width="500"
+height="500"></canvas>
+
+<div class="center-dot"></div>
+
+</div>
+
+<div id="result"></div>
+
+<button id="spinBtn">
+開始抽獎
+</button>
+
+<div id="probability"></div>
+
+<div id="itemList"></div>
+
+<script>
+
+let items=[
+
+"機械鍵盤(有線)",
+"吹風機",
+"喇叭(有線)",
+"螢幕掛燈",
+"人體工學腳踏墊",
+"電動牙刷",
+"行動電源(可帶出國)",
+"電熱毯"
+
+];
+
+const colors=[
+
+"#FF6B6B",
+"#4ECDC4",
+"#5DADE2",
+"#F5B041",
+"#58D68D",
+"#AF7AC5",
+"#F1948A",
+"#82E0AA",
+"#48C9B0",
+"#85C1E9",
+"#F8C471",
+"#D7BDE2"
+
+];
+
+const canvas=
+document.getElementById(
+"wheelCanvas"
+);
+
+const ctx=
+canvas.getContext("2d");
+
+let currentRotation=0;
+
+let isSpinning=false;
+
+let winnerIndex=0;
+
+function drawWheel(){
+
+    ctx.clearRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+
+    const cx=250;
+    const cy=250;
+    const r=250;
+
+    const slice=
+    (2*Math.PI)
+    /
+    items.length;
+
+    items.forEach((item,i)=>{
+
+        const angle=
+        i*slice-Math.PI/2;
+
+        ctx.beginPath();
+
+        ctx.moveTo(cx,cy);
+
+        ctx.arc(
+            cx,
+            cy,
+            r,
+            angle,
+            angle+slice
+        );
+
+        ctx.closePath();
+
+        ctx.fillStyle=
+        colors[
+        i%colors.length
+        ];
+
+        ctx.fill();
+
+        ctx.strokeStyle=
+        "#fff";
+
+        ctx.stroke();
+
+        ctx.save();
+
+        ctx.translate(cx,cy);
+
+        ctx.rotate(
+            angle+slice/2
+        );
+
+        let fontSize=
+        Math.max(
+            9,
+            22-items.length/3
+        );
+
+        let textPos=
+        Math.max(
+            90,
+            r-(items.length*2)
+        );
+
+        ctx.font=
+        `bold ${fontSize}px Microsoft JhengHei`;
+
+        ctx.fillStyle=
+        "#2c3e50";
+
+        ctx.textAlign=
+        "right";
+
+        ctx.fillText(
+            item,
+            textPos,
+            4
+        );
+
+        ctx.restore();
+
+    });
+
+}
+
+function redraw(){
+
+    drawWheel();
+
+    const p=
+    (
+        100/items.length
+    )
+    .toFixed(2);
+
+    document
+    .getElementById(
+    "probability"
+    ).innerHTML=
+
+    `
+    <b>獎品數：</b>${items.length}<br>
+    <b>每個獎品機率：</b>${p}%<br><br>
+    ✅ 完全平均機率
+    `;
+
+    let html=
+    "<h3>獎品列表</h3>";
+
+    items.forEach((item,index)=>{
+
+        html+=`
+        <div class="item-row">
+
+            <span>
+            ${item}
+            (${p}%)
+            </span>
+
+            <button
+            class="delete-btn"
+            onclick="deleteItem(${index})">
+
+            刪除
+
+            </button>
+
+        </div>
+        `;
+
+    });
+
+    document
+    .getElementById(
+    "itemList"
+    ).innerHTML=html;
+}
+
+function addItem(){
+
+    const input=
+    document.getElementById(
+    "newItem"
+    );
+
+    const value=
+    input.value.trim();
+
+    if(!value) return;
+
+    items.push(value);
+
+    input.value="";
+
+    redraw();
+}
+
+function deleteItem(index){
+
+    if(items.length<=2){
+
+        alert(
+            "至少保留2個獎項"
+        );
+
+        return;
+    }
+
+    items.splice(index,1);
+
+    redraw();
+}
+
+function spinWheel(){
+
+    if(isSpinning) return;
+
+    isSpinning=true;
+
+    document
+    .getElementById(
+    "spinBtn"
+    ).disabled=true;
+
+    canvas.classList.add(
+    "spinning"
+    );
+
+    const rnd=
+    crypto.getRandomValues(
+    new Uint32Array(1)
+    )[0];
+
+    winnerIndex=
+    rnd%items.length;
+
+    const sliceDeg=
+    360/items.length;
+
+    const offset=
+    (
+    0.2+
+    Math.random()*0.6
+    )
+    *sliceDeg;
+
+    const target=
+    360-
+    (
+    winnerIndex*
+    sliceDeg+
+    offset
+    );
+
+    const spins=
+    360*8;
+
+    const current=
+    currentRotation%360;
+
+    let delta=
+    target-current;
+
+    if(delta<0)
+        delta+=360;
+
+    currentRotation+=
+    spins+
+    delta;
+
+    canvas.style.transform=
+    `rotate(${currentRotation}deg)`;
+
+}
+
+canvas.addEventListener(
+"transitionend",
+()=>{
+
+    if(!isSpinning)
+        return;
+
+    isSpinning=false;
+
+    document
+    .getElementById(
+    "spinBtn"
+    ).disabled=false;
+
+    canvas.classList.remove(
+    "spinning"
+    );
+
+    document
+    .getElementById(
+    "result"
+    ).innerHTML=
+
+    `🎊 恭喜抽中：<br>
+     ${items[winnerIndex]}`;
+
+});
+
+document
+.getElementById(
+"spinBtn"
+)
+.addEventListener(
+"click",
+spinWheel
+);
+
+redraw();
+
+</script>
+
+</body>
+</html>
